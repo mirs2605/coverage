@@ -21,6 +21,12 @@
   <test_depend>python3-pytest</test_depend>
 
   <exec_depend>mirs</exec_depend>
+  <exec_depend>nodding_lidar</exec_depend>
+  <exec_depend>glim_ros</exec_depend>
+  <exec_depend>rtabmap_util</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>ble_server</exec_depend>
   <exec_depend>nav2_bringup</exec_depend>
   <exec_depend>fields2cover</exec_depend>

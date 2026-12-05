@@ -6,6 +6,9 @@
 
 @section source_list ファイル一覧
 
+- coverage/goal_lifecycle.py: 清掃要求の世代、実行・処理段階、完了分類をROS非依存で管理する。
+
+
 - @ref coverage/__init__.py "coverage/__init__.py"
 
 - @ref coverage/coverage_bridge.py "coverage/coverage_bridge.py"
@@ -78,4 +81,9 @@
 
 /** @file test/test_zone_map.py
  * @brief ゾーン内セルの地図占有率計算を検証する（ROS不要）。
+ */
+
+/** @file launch/slam_3d_glim.launch.py
+ * @brief 実機車体と首振りLiDARを起動し、IMU原点の蓄積点群でGLIMの3D地図を作る。
+ * config/glim/はCPU処理・入力トピック・独立TFの設定、config/rosdep.yamlはGLIM依存の解決定義。
  */

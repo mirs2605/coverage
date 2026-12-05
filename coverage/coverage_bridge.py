@@ -28,6 +28,7 @@ from std_msgs.msg import String
 from coverage.zone_field import NormalizedZone
 from coverage.zone_map import zone_occupancy
 from coverage.retry_policy import RetryPolicy
+from coverage.goal_lifecycle import CoverageState
 
 
 # /coverage/state 通知の terminal 状態文字列。
@@ -101,19 +102,14 @@ class CoverageBridge(Node):
         self._default_frame = _coerce_str(raw['frame_id'], 'map')
         self._behavior_tree = _coerce_str(raw['behavior_tree'], '')
 
-        self._pending_zone: NormalizedZone | None = None
+        self._lifecycle = CoverageState()
         self._lock = threading.Lock()
         self._goal_handle = None
-        self._executing = False
-        # 最新世代以外の非同期応答を破棄し、goal切替後の状態上書きを防ぐ。
-        self._generation = 0
         # 拒否・実行失敗の連続計数。受理ではリセットしない。
         self._retry = RetryPolicy()
         self._sync_retry_params()
         # 同一state文字列の連続publishを抑止する。
         self._last_state = ''
-        self._phase = 'IDLE'
-        self._phase_reason = 'waiting for cleaning_zone'
         self._zone_vertices = 0
         self._zone_received_at: float | None = None
         self._occupancy_check = 'NOT_RUN'
@@ -204,9 +200,7 @@ class CoverageBridge(Node):
     def _set_phase(self, phase: str, reason: str = '') -> None:
         """最新の処理段階を保持し、変化時に/coverage/phaseへ通知する。"""
         with self._lock:
-            changed = phase != self._phase
-            self._phase = phase
-            self._phase_reason = reason
+            changed = self._lifecycle.set_phase(phase, reason)
         if changed or phase == 'IDLE':
             msg = String()
             msg.data = phase
@@ -215,8 +209,8 @@ class CoverageBridge(Node):
     def _publish_diagnostics(self) -> None:
         """bridge内部の判定値とgoal段階を/diagnosticsへ1.0s周期で出す。"""
         with self._lock:
-            phase = self._phase
-            reason = self._phase_reason
+            phase = self._lifecycle.phase
+            reason = self._lifecycle.phase_reason
             vertices = self._zone_vertices
             received_at = self._zone_received_at
             occupancy_check = self._occupancy_check
@@ -228,7 +222,7 @@ class CoverageBridge(Node):
             feedback_received_at = self._feedback_received_at
             remaining_distance = self._remaining_distance
             recoveries = self._recoveries
-            pending = self._pending_zone is not None
+            pending = self._lifecycle.pending_zone is not None
             failures = self._retry.failures
             retry_limit = self._retry.limit
         status = DiagnosticStatus()
@@ -347,7 +341,7 @@ class CoverageBridge(Node):
                 self._occupancy_check = 'DISABLED'
         self._cancel_current_goal()
         with self._lock:
-            self._pending_zone = zone
+            self._lifecycle.pending_zone = zone
             self._goal_id = ''
             self._last_nav_error_code = None
             self._feedback_received_at = None
@@ -361,8 +355,8 @@ class CoverageBridge(Node):
     def _on_retry_timer(self) -> None:
         """実行中要求がなく再試行時刻を過ぎた場合、保留ゾーンを再送する。"""
         with self._lock:
-            pending = self._pending_zone
-            executing = self._executing
+            pending = self._lifecycle.pending_zone
+            executing = self._lifecycle.executing
         self._sync_retry_params()
         if pending is not None and not executing and self._retry.ready(time.monotonic()):
             self._try_send(pending)
@@ -392,10 +386,9 @@ class CoverageBridge(Node):
     def _cancel_current_goal(self) -> None:
         """現在のgoalを無効化し、受理済みならNav2へcancelを要求する。"""
         with self._lock:
-            self._generation += 1
+            self._lifecycle.invalidate_goal()
             handle = self._goal_handle
             self._goal_handle = None
-            self._executing = False
         if handle is not None:
             try:
                 handle.cancel_goal_async()
@@ -417,9 +410,7 @@ class CoverageBridge(Node):
             self._set_phase('WAITING_NAV_SERVER', 'action server unavailable')
             return
         with self._lock:
-            self._generation += 1
-            gen = self._generation
-            self._executing = True
+            gen = self._lifecycle.request_goal()
             self._goal_handle = None
             self._goal_id = ''
             self._last_nav_error_code = None
@@ -436,7 +427,7 @@ class CoverageBridge(Node):
     def _stale(self, gen: int) -> bool:
         """指定世代が最新でなく、結果を破棄すべきならTrueを返す。"""
         with self._lock:
-            return gen != self._generation
+            return not self._lifecycle.is_current(gen)
 
     def _on_feedback(self, gen: int, msg) -> None:
         """最新goalの残距離とリカバリ回数を記録する。"""
@@ -462,13 +453,13 @@ class CoverageBridge(Node):
         except Exception as e:  # noqa: BLE001
             self.get_logger().error(f'ゴール送信エラー: {e}')
             with self._lock:
-                self._executing = False
+                self._lifecycle.executing = False
             self._register_setback(
                 goal_rejected=False, reason=f'goal send error: {e}')
             return
         if handle is None or not handle.accepted:
             with self._lock:
-                self._executing = False
+                self._lifecycle.executing = False
             self._register_setback(goal_rejected=True)
             return
         with self._lock:
@@ -489,7 +480,7 @@ class CoverageBridge(Node):
             'Nav2 rejected goal' if goal_rejected else 'Nav2 execution failed')
         if give_up:
             with self._lock:
-                self._pending_zone = None
+                self._lifecycle.pending_zone = None
             self._set_phase('FAILED', detail)
         else:
             self._set_phase('RETRYING', detail)
@@ -528,7 +519,7 @@ class CoverageBridge(Node):
         if self._stale(gen):
             return
         with self._lock:
-            self._executing = False
+            self._lifecycle.executing = False
         try:
             action_result = future.result()
             status = action_result.status
@@ -540,18 +531,18 @@ class CoverageBridge(Node):
             return
         with self._lock:
             self._last_nav_error_code = error_code
-        if status == GoalStatus.STATUS_SUCCEEDED:
+            phase = self._lifecycle.finish(
+                status == GoalStatus.STATUS_SUCCEEDED,
+                status == GoalStatus.STATUS_CANCELED)
+        if phase == 'DONE':
             self._set_phase('DONE', 'Nav2 action succeeded')
             self.get_logger().info('清掃完了(DONE)')
             self._publish_state(STATE_DONE)
-            with self._lock:
-                self._pending_zone = None
             self._retry.reset()
-        elif status == GoalStatus.STATUS_CANCELED:
+        elif phase == 'CANCELED':
             self._set_phase('CANCELED', 'Nav2 action canceled')
             self.get_logger().info('清掃キャンセル(CANCELED)')
             with self._lock:
-                self._pending_zone = None
                 self._goal_handle = None
             self._publish_state(STATE_CANCELED)
         else:

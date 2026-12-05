@@ -101,3 +101,49 @@ cd src/original/coverage && python3 -m pytest test/ -v
 実機のproduction起動では、EKFと`base_link → imu_link`の取付TFを有効にします。
 車体モデルを別途起動して同じTFを配信する場合は、`enable_static_base_link_to_imu_link_tf:=false`を指定し、配信元を一つにしてください。
 シミュレーションは`enable_mirs:=false`で呼び出し、実機のTF・センサ・EKFを追加しません。
+
+## 実機のGLIMによる3D地図作成
+
+起動入口とJSON設定はcoverageが管理し、車体・EKF・首振りLiDARは
+nodding_lidarのbringupを通じて起動します。mirsにGLIM固有設定は置きません。
+別の車体launchやproduction.launch.pyと同時に起動しないでください。
+この入口はNav2、BLE清掃、RTAB-Mapを起動しません。
+
+GLIMの導入は[公式手順](https://koide3.github.io/glim/installation.html)を参照してください。
+依存パッケージはrosdepで管理します。GLIMの配布元を導入し、
+`config/rosdep.yaml`をrosdepのローカル定義として登録した環境で依存を解決してください。
+GLIM配布パッケージの設定は編集せず、一時ディレクトリへコピーした設定に
+coverageの`config/glim/*.json`を重ねて使用します。
+
+```bash
+cd /home/developer/ws
+rosdep install --from-paths src/original/coverage --ignore-src -r -y
+colcon build --symlink-install --packages-select coverage
+source install/setup.bash
+ros2 launch coverage slam_3d_glim.launch.py \
+  esp_port:=/dev/ttyUSB1 lidar_port:=/dev/ttyUSB0 \
+  servo_angle_port:=/dev/ttyACM0
+```
+
+ワークスペースのパスは環境に合わせて変更してください。mirsとnodding_lidarも
+ビルド・source済みである必要があります。起動すると実機ドライバとサーボ通信が有効になります。
+ROS_DOMAIN_IDは90、use_sim_timeはfalseが既定です。
+
+`/points`をEKFの`odom`で移動補償し、`imu_link`座標へ変換した点群を
+`/glim/input_points`へ送ります。蓄積時間は`cloud_assembling_time`（既定2.0 s）、
+間引き幅は0.05 mです。IMU入力は`/imu/data_raw`（加速度m/s²、角速度rad/s）です。
+機体のIMU取付TFとメッセージの軸・原点が一致することが前提です。
+IMU原点へ変換するため`T_lidar_imu`は単位変換を指定しています。
+首振り点群は移動補償済みとして扱い、GLIMの点ごとの時刻推定は無効です。
+実機センサの雑音・時刻ずれ・蓄積時間は計測して調整してください。
+
+出力TFは`glim_map → glim_odom → glim_base`で、glim_baseはIMU原点の推定座標です。
+車体EKFのTFと分離しており、Nav2のmap→odomや2D占有地図には接続しません。
+点群・IMU・必要なTFが届かない場合は地図更新を保証しません。
+`ros2 topic hz /glim/odom`等で更新を確認してください。実機の推定精度は未検証です。
+
+`enable_glim_viewer:=true`でビューアを起動します。
+`glim_config_path:=/絶対パス/設定ディレクトリ`で設定を変更できます。
+終了時の保存先は`dump_path`（既定`~/mirs_maps/glim_dump`）です。
+セッションごとに別の保存先を指定してください。保存形式・閲覧方法は
+[GLIM公式ガイド](https://koide3.github.io/glim/quickstart.html)を参照してください。

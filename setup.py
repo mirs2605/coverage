@@ -1,3 +1,5 @@
+from glob import glob
+
 from setuptools import find_packages, setup
 
 package_name = 'coverage'
@@ -10,7 +12,9 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/launch', ['launch/coverage.launch.py', 'launch/production.launch.py']),
+        ('share/' + package_name + '/launch', ['launch/coverage.launch.py', 'launch/production.launch.py', 'launch/slam_3d_glim.launch.py']),
+        ('share/' + package_name + '/config/glim', glob('config/glim/*.json')),
+        ('share/' + package_name + '/config', ['config/rosdep.yaml']),
         ('share/' + package_name + '/rviz', ['rviz/coverage.rviz']),
         ('share/' + package_name + '/behavior_trees', ['behavior_trees/navigate_coverage_w_recovery.xml']),
     ],
