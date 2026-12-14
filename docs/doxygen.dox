@@ -33,6 +33,14 @@
 
 - @ref test/test_zone_map.py "test/test_zone_map.py"
 
+- @ref coverage/cleaning_schedule.py "coverage/cleaning_schedule.py"
+
+- @ref coverage/cleaning_scheduler.py "coverage/cleaning_scheduler.py"
+
+- @ref test/test_cleaning_schedule.py "test/test_cleaning_schedule.py"
+
+- @ref test/test_scheduled_goal_cancellation.py "test/test_scheduled_goal_cancellation.py"
+
 */
 
 /** @file coverage/__init__.py
@@ -86,4 +94,20 @@
 /** @file launch/slam_3d_glim.launch.py
  * @brief 実機車体と首振りLiDARを起動し、IMU原点の蓄積点群でGLIMの3D地図を作る。
  * config/glim/はCPU処理・入力トピック・独立TFの設定、config/rosdep.yamlはGLIM依存の解決定義。
+ */
+
+/** @file coverage/cleaning_schedule.py
+ * @brief 週次の予定時刻の計算、清掃範囲検証とSQLiteへの永続化。
+ */
+
+/** @file coverage/cleaning_scheduler.py
+ * @brief 予約操作のROSサービスと、定刻の走行要求を提供する。
+ */
+
+/** @file test/test_cleaning_schedule.py
+ * @brief 再起動、更新競合、重複実行防止、週次時刻判定を検証する。
+ */
+
+/** @file test/test_scheduled_goal_cancellation.py
+ * @brief 予約ゴールの許可失効、取消応答の再送、終了待ちと手動要求の保留を検証する。
  */

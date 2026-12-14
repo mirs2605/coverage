@@ -35,6 +35,9 @@
   <exec_depend>opennav_coverage_bt</exec_depend>
   <exec_depend>rviz2</exec_depend>
 
+  <depend>mirs_msgs</depend>
+  <depend>builtin_interfaces</depend>
+
   <export>
     <build_type>ament_python</build_type>
   </export>

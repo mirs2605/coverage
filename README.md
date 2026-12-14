@@ -147,3 +147,48 @@ IMU原点へ変換するため`T_lidar_imu`は単位変換を指定していま�
 終了時の保存先は`dump_path`（既定`~/mirs_maps/glim_dump`）です。
 セッションごとに別の保存先を指定してください。保存形式・閲覧方法は
 [GLIM公式ガイド](https://koide3.github.io/glim/quickstart.html)を参照してください。
+
+## 定時清掃
+
+`cleaning_scheduler` が削除記録を含む最大32件の週次予約をSQLiteに保存する。PCとBLE受信ノードは
+`/cleaning_schedule/manage` の `GET`、`SET`、`DELETE` を使う。GETはID順のindexで取得する。変更には予約ID、取得時のexpected_revisionとそれより大きいnew_revisionが
+必要で、競合時は変更を拒否する。同時刻はID順に判定し、開始要求は1件までとする。既定の保存先は
+`~/.local/share/mirs/cleaning_schedule.sqlite3`、タイムゾーンは `Asia/Tokyo`。
+ノードの `database_path` と `timezone` パラメータで変更できる。
+
+| 起動引数 | 既定値 | 動作 |
+|---|---|---|
+| `enable_schedule` | `false` | 予約管理ノードを起動し、bridgeから地図の識別子を通知する |
+| `enable_schedule_ble` | `false` | BLE越しの予約操作を公開し、GATTの読み書きに認証付き暗号化を要求する |
+| `enable_scheduled_start` | `false` | スケジューラから開始要求を送信し、bridgeで実行許可を確認する |
+
+`production.launch.py` と `coverage.launch.py` が上記の引数を受け付ける。
+走行させずにPCから保存状態を確認する例。
+
+```sh
+ros2 launch coverage coverage.launch.py enable_schedule:=true enable_ble:=false enable_coverage_server:=false use_rviz:=false
+ros2 service call /cleaning_schedule/manage mirs_msgs/srv/ManageCleaningSchedule '{operation: 0}'
+```
+
+登録には有効な地図の識別子と `map` 座標系の清掃範囲 [m] が必要。
+bridgeが `/map` の寸法、原点、占有セルから識別子を作り、
+`/coverage/map_revision` に通知する。清掃範囲は予約時点の地図に紐づけ、
+地図の内容が変わると再登録が必要になる。
+
+定刻の開始要求は `/coverage/start_scheduled` へ送る。実機の開始には
+`/coverage/scheduled_start_allowed` を発行する機体側の監督処理が必要で、
+既定の起動構成にはその発行元を含まない。監督処理は非常停止、手動操作、バッテリーなど
+機体の開始条件を確認し、許可中だけ `std_msgs/Bool` の `true` を2.0 s未満の間隔で発行する。
+bridgeは許可失効または地図変更を対象ゴールに記録する。Nav2からの受理応答を待っている
+場合も、受理後に取消を要求する。対象ゴールの取消は許可が復帰した後も継続する。
+取消が拒否された場合や応答が途絶えた場合は2.0 s間隔で再送し、ゴールの終了を確認する。
+取消を要するゴールの終了が確認できるまで、`/coverage/phase` に `CANCELING` を表示する。
+予約走行中に受け取った手動の範囲は、予約ゴールの終了を確認してから送信する。
+さらに地図一致、自己位置変換の鮮度、Nav2の受付可否、手動走行の保留・実行状態を確認する。
+この許可トピックは機体側の非常停止やモーター安全制御と併用する。
+
+開始期限は予定時刻から5 s。期限切れ、機体の停止中に過ぎた予定、実行中の別要求がある回は
+持ち越さない。予約の削除は次回以降に適用し、受付済みの走行は既存の停止操作で扱う。
+`last_result` は直近の受付結果で、走行中・完了などの状態は `/coverage/phase` で確認する。
+`upcoming_days` は、次回予定 `next_run` の地方日付から7日間に実行する日付の差 [日] を返す。
+実行時刻が存在しない日は一覧から外す。

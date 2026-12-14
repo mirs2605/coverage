@@ -27,6 +27,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'cleaning_scheduler = coverage.cleaning_scheduler:main',
             'coverage_bridge = coverage.coverage_bridge:main',
             'coverage_monitor = coverage.coverage_monitor:main',
         ],

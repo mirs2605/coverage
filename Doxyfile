@@ -3,7 +3,7 @@ PROJECT_NAME = "coverage"
 OUTPUT_DIRECTORY = docs/generated
 OUTPUT_LANGUAGE = Japanese
 INPUT_ENCODING = UTF-8
-INPUT = "launch/slam_3d_glim.launch.py" "docs/doxygen.dox" "coverage/__init__.py" "coverage/coverage_bridge.py" "coverage/coverage_monitor.py" "coverage/retry_policy.py" "coverage/zone_field.py" "coverage/zone_map.py" "launch/coverage.launch.py" "launch/production.launch.py" "setup.py" "test/test_retry_policy.py" "test/test_zone_field.py" "test/test_zone_map.py" "coverage/goal_lifecycle.py"
+INPUT = "launch/slam_3d_glim.launch.py" "docs/doxygen.dox" "coverage/__init__.py" "coverage/coverage_bridge.py" "coverage/coverage_monitor.py" "coverage/retry_policy.py" "coverage/zone_field.py" "coverage/zone_map.py" "launch/coverage.launch.py" "launch/production.launch.py" "setup.py" "test/test_retry_policy.py" "test/test_zone_field.py" "test/test_zone_map.py" "coverage/goal_lifecycle.py" "coverage/cleaning_schedule.py" "coverage/cleaning_scheduler.py" "test/test_cleaning_schedule.py" "test/test_scheduled_goal_cancellation.py"
 FILE_PATTERNS = *.dox *.c *.cc *.cpp *.h *.hpp *.ino *.py *.java
 EXTENSION_MAPPING = ino=C++
 RECURSIVE = NO

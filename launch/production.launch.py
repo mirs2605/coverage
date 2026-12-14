@@ -45,6 +45,9 @@ def generate_launch_description():
         _arg('enable_nav2', 'true', 'Include nav2_bringup'),
         _arg('enable_coverage_server', 'true', 'Start opennav_coverage server'),
         _arg('enable_ble', 'true', 'Start ble_receiver_node (falseで手動テスト用)'),
+        _arg('enable_schedule', 'false', 'Start the persistent cleaning scheduler'),
+        _arg('enable_schedule_ble', 'false', 'Expose schedule operations on authenticated BLE'),
+        _arg('enable_scheduled_start', 'false', 'Allow scheduled motion with a live permission signal'),
         _arg('enable_bridge', 'true', 'Start coverage_bridge'),
         _arg('enable_monitor', 'true', 'Publish coverage diagnostics'),
         _arg('enable_ekf_local', 'true', 'EKF odom->base_footprint (off時はstatic TFで代用可)'),
@@ -133,6 +136,7 @@ def generate_launch_description():
         ),
         launch_arguments={
             'enabled': 'true',
+            'enable_schedule_ble': LaunchConfiguration('enable_schedule_ble'),
             'default_frame_id': 'map',
             'cleaning_zone_topic': LaunchConfiguration('zone_topic'),
             'initial_pose_topic': '/initialpose',
@@ -148,6 +152,8 @@ def generate_launch_description():
         name='coverage_bridge',
         output='screen',
         parameters=[{
+            'enable_schedule': LaunchConfiguration('enable_schedule'),
+            'enable_scheduled_start': LaunchConfiguration('enable_scheduled_start'),
             'zone_topic': LaunchConfiguration('zone_topic'),
             'state_topic': LaunchConfiguration('state_topic'),
             'behavior_tree': LaunchConfiguration('behavior_tree'),
@@ -155,6 +161,15 @@ def generate_launch_description():
             'use_sim_time': LaunchConfiguration('use_sim_time'),
         }],
         condition=IfCondition(LaunchConfiguration('enable_bridge')),
+    )
+
+    # BLEを使わないPC操作でも予約を保存できる。
+    scheduler = Node(
+        package='coverage',
+        executable='cleaning_scheduler',
+        output='screen',
+        parameters=[{'start_scheduled': LaunchConfiguration('enable_scheduled_start')}],
+        condition=IfCondition(LaunchConfiguration('enable_schedule')),
     )
 
     # enable_monitor=trueのとき実機のtopic・TF診断を発行する。
@@ -192,6 +207,7 @@ def generate_launch_description():
         coverage_lifecycle,
         ble_receiver,
         bridge,
+        scheduler,
         monitor,
         rviz,
     ])

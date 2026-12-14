@@ -25,6 +25,9 @@ def generate_launch_description():
     rviz_config = PathJoinSubstitution([coverage_share, 'rviz', 'coverage.rviz'])
     return LaunchDescription([
         DeclareLaunchArgument('zone_topic', default_value='/cleaning_zone'),
+        DeclareLaunchArgument('enable_schedule', default_value='false'),
+        DeclareLaunchArgument('enable_schedule_ble', default_value='false'),
+        DeclareLaunchArgument('enable_scheduled_start', default_value='false'),
         DeclareLaunchArgument('state_topic', default_value='/coverage/state'),
         DeclareLaunchArgument('enable_monitor', default_value='true'),
         DeclareLaunchArgument('monitor_profile', default_value='2d'),
@@ -125,6 +128,7 @@ def generate_launch_description():
             ),
             launch_arguments={
                 'enabled': 'true',
+                'enable_schedule_ble': LaunchConfiguration('enable_schedule_ble'),
                 'default_frame_id': 'map',
                 'cleaning_zone_topic': LaunchConfiguration('zone_topic'),
                 'initial_pose_topic': '/initialpose',
@@ -138,12 +142,22 @@ def generate_launch_description():
             name='coverage_bridge',
             output='screen',
             parameters=[{
+                'enable_schedule': LaunchConfiguration('enable_schedule'),
+                'enable_scheduled_start': LaunchConfiguration('enable_scheduled_start'),
                 'zone_topic': LaunchConfiguration('zone_topic'),
                 'state_topic': LaunchConfiguration('state_topic'),
                 'behavior_tree': LaunchConfiguration('behavior_tree'),
                 'frame_id': 'map',
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
             }],
+        ),
+        # enable_schedule=trueのとき予約の保存と定刻判定を起動する。
+        Node(
+            package='coverage',
+            executable='cleaning_scheduler',
+            output='screen',
+            parameters=[{'start_scheduled': LaunchConfiguration('enable_scheduled_start')}],
+            condition=IfCondition(LaunchConfiguration('enable_schedule')),
         ),
         # enable_monitor=trueのとき1.0s周期でtopic・TF診断を発行する。
         Node(
@@ -153,6 +167,8 @@ def generate_launch_description():
             output='screen',
             parameters=[{
                 'profile': LaunchConfiguration('monitor_profile'),
+                'enable_schedule': LaunchConfiguration('enable_schedule'),
+                'enable_scheduled_start': LaunchConfiguration('enable_scheduled_start'),
                 'zone_topic': LaunchConfiguration('zone_topic'),
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
             }],
